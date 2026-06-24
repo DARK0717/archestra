@@ -75,6 +75,12 @@ const AppWithWarningsSchema = SelectAppSchema.extend({
   warnings: z.array(z.string()).optional(),
 });
 
+// The detail response carries the app's team ids (derived from the backing
+// catalog) so the settings form can pre-fill the team picker.
+const AppWithTeamsSchema = SelectAppSchema.extend({
+  teamIds: z.array(z.string()),
+});
+
 const appRoutes: FastifyPluginAsyncZod = async (fastify) => {
   // Ships dark: routes are always registered (so they appear in the OpenAPI
   // spec + generated client), but every request 404s until the feature is on.
@@ -310,7 +316,7 @@ const appRoutes: FastifyPluginAsyncZod = async (fastify) => {
         description: "Get a single app by id, if the caller may view it.",
         tags: ["Apps"],
         params: z.object({ appId: UuidIdSchema }),
-        response: constructResponseSchema(SelectAppSchema),
+        response: constructResponseSchema(AppWithTeamsSchema),
       },
     },
     async ({ params: { appId }, user, organizationId }, reply) => {
@@ -319,7 +325,9 @@ const appRoutes: FastifyPluginAsyncZod = async (fastify) => {
         userId: user.id,
         organizationId,
       });
-      return reply.send(app);
+      const teamIds =
+        app.scope === "team" ? await AppTeamModel.getTeamsForApp(app.id) : [];
+      return reply.send({ ...app, teamIds });
     },
   );
 
